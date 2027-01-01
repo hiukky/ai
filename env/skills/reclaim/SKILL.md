@@ -111,9 +111,11 @@ reclaim compact
 ```
 
 It prints the sequence with this machine's distro name and disk path filled
-in: `fstrim` inside the distro, `wsl --shutdown`, a one-time
-`wsl --manage <distro> --set-sparse true` if the disk is not sparse yet, and the
-compaction itself, always `Optimize-VHD -Mode Full` (the Hyper-V module, on
+in: `fstrim` inside the distro, `wsl --shutdown`, the compaction, and
+`wsl --manage <distro> --set-sparse true` **after** it. The order matters: a
+sparse disk cannot be compacted (the host refuses with "must not be sparse"),
+so when the disk already is, the script clears the flag first and sets it
+again at the end. The compaction itself is always `Optimize-VHD -Mode Full` (the Hyper-V module, on
 Pro/Enterprise/Education). When the host does not have the cmdlet yet, the
 script puts the one-time step that enables Hyper-V (and the restart it needs)
 in front of it, and leaves `diskpart` as a commented fallback for Windows
