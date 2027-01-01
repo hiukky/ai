@@ -136,7 +136,8 @@ if ($env:RECLAIM_FOLDERS -eq '1') {
   }
 }
 # Optimize-VHD ships with the Hyper-V module: present on Pro/Enterprise with
-# Hyper-V enabled, absent on Home. diskpart is the fallback everywhere.
+# Hyper-V enabled, absent on Home. compact always prints it, with the step
+# that enables Hyper-V first when this is false.
 $optimize = [bool](Get-Command Optimize-VHD -ErrorAction SilentlyContinue)
 [pscustomobject]@{ disks = @($disks); drives = @($drives); folders = @($folders); optimize_vhd = $optimize } | ConvertTo-Json -Depth 4 -Compress
 """
@@ -853,20 +854,25 @@ wsl --shutdown""")
         print(f"""
 # 3a. Once: make the disk sparse, so it gives space back on its own from now on
 wsl --manage {distro} --set-sparse true""")
-    if host.get("optimize_vhd"):
-        print(f"""
-# 3b. Hand back what is free right now (Optimize-VHD, from the Hyper-V module)
+    if not host.get("optimize_vhd"):
+        print("""
+# 3b. Once: Optimize-VHD is not on this host yet. It ships with Hyper-V
+#     (Pro/Enterprise/Education); enable it and RESTART Windows, then carry on.
+#     If the setup is managed by dotfiles, this belongs there (the sync skill).
+Enable-WindowsOptionalFeature -Online -FeatureName Microsoft-Hyper-V-All -All -NoRestart""")
+    print(f"""
+# 3c. Hand back what is free right now (Optimize-VHD, from the Hyper-V module)
 Optimize-VHD -Path "{disk["path"]}" -Mode Full""")
-    else:
+    if not host.get("optimize_vhd"):
         print(f"""
-# 3b. Hand back what is free right now (diskpart: Optimize-VHD is not on this host)
-@'
-select vdisk file="{disk["path"]}"
-attach vdisk readonly
-compact vdisk
-detach vdisk
-'@ | Set-Content -Encoding ascii $env:TEMP\\reclaim-compact.txt
-diskpart /s $env:TEMP\\reclaim-compact.txt""")
+#     Only where Hyper-V cannot be enabled (Windows Home): diskpart, same result
+# @'
+# select vdisk file="{disk["path"]}"
+# attach vdisk readonly
+# compact vdisk
+# detach vdisk
+# '@ | Set-Content -Encoding ascii $env:TEMP\\reclaim-compact.txt
+# diskpart /s $env:TEMP\\reclaim-compact.txt""")
     print(f"""
 # 4. Start the distro again and check what the host holds now
 wsl -d {distro} -- true""")
